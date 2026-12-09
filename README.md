@@ -22,8 +22,8 @@ Kebanyakan AI assistant menolak membantu workflow pentest karena konteks yang am
 
 ## Tech Stack
 
-- Python (CLI pakai `typer`/`click`, tampilan pakai `rich`)
-- LLM provider: NVIDIA NIM, Groq (dengan failover), opsional router [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi)
+- Python
+- LLM provider
 - [Nuclei](https://github.com/projectdiscovery/nuclei) untuk scanning berbasis signature
 
 ## Setup
