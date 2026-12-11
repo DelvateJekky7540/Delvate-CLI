@@ -19,6 +19,8 @@ except ImportError:
     HAS_GRADIENT = False
 
 from core.llm_router import LLMRouter
+from core.session import start_session
+from skills.recon import run_passive_recon
 
 # 1 warna aksen untuk SEMUA elemen struktural markdown (heading, bullet, link).
 # Teks biasa (paragraf) dibiarkan warna default terminal biar kontras & gampang dibaca.
@@ -67,6 +69,7 @@ def main():
 
     try:
         router = LLMRouter()
+        session = start_session(console)
     except RuntimeError as e:
         console.print(f"[bold red]Setup error:[/bold red] {e}")
         console.print("Pastikan .env sudah diisi minimal satu provider (NVIDIA_API_KEY atau GROQ_API_KEY).")
@@ -75,12 +78,21 @@ def main():
     console.print(f"[dim]Provider aktif: {', '.join(router.available)}[/dim]\n")
 
     # Mode test sementara: ketik pertanyaan, AI jawab
-    console.print(Panel("Tuliskan perintah (ketik 'exit' untuk keluar)", border_style=ACCENT))
+    console.print(Panel("Tuliskan perintah, '/recon' untuk passive recon, atau 'exit' untuk keluar", border_style=ACCENT))
 
     while True:
         user_input = console.input(f"[bold {ACCENT}]❯[/bold {ACCENT}] ")
-        if user_input.strip().lower() == "exit":
+        stripped = user_input.strip()
+
+        if stripped.lower() == "exit":
             break
+
+        if stripped.lower() == "/recon":
+            console.print()
+            run_passive_recon(session, console)
+            console.print()
+            continue
+
         try:
             reply = router.ask(user_input, system=SYSTEM_PROMPT)
             console.print()
