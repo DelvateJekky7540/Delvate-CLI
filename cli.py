@@ -8,6 +8,8 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.align import Align
 from rich.text import Text
+from rich.markdown import Markdown
+from rich.theme import Theme
 import pyfiglet
 
 try:
@@ -18,7 +20,32 @@ except ImportError:
 
 from core.llm_router import LLMRouter
 
-console = Console()
+# 1 warna aksen untuk SEMUA elemen struktural markdown (heading, bullet, link).
+# Teks biasa (paragraf) dibiarkan warna default terminal biar kontras & gampang dibaca.
+ACCENT = "#00d9ff"
+
+delvate_theme = Theme({
+    "markdown.h1": f"bold {ACCENT}",
+    "markdown.h2": f"bold {ACCENT}",
+    "markdown.h3": f"bold {ACCENT}",
+    "markdown.h4": f"bold {ACCENT}",
+    "markdown.item.bullet": ACCENT,
+    "markdown.item.number": ACCENT,
+    "markdown.code": f"bold {ACCENT}",
+    "markdown.code_block": "white on grey11",
+    "markdown.link": f"underline {ACCENT}",
+    "markdown.link_url": "dim",
+    "markdown.block_quote": "dim italic",
+    "markdown.hr": "dim",
+})
+
+console = Console(theme=delvate_theme)
+
+SYSTEM_PROMPT = (
+    "Kamu adalah asisten AI bernama Delvate, CLI pentest untuk authorized testing. "
+    "Format SELALU jawabanmu dalam Markdown: gunakan heading (##), bold, "
+    "bullet list, dan code block (```) jika relevan, agar terbaca rapi di terminal."
+)
 
 # ansi_shadow
 # dos_rebel
@@ -26,7 +53,7 @@ def show_banner():
     ascii_art = pyfiglet.figlet_format("DELVATE", font="ansi_shadow")
 
     if HAS_GRADIENT:
-        banner = Gradient(ascii_art, colors=["grey", "cyan"])
+        banner = Gradient(ascii_art, colors=["#00d9ff", "#0057ff"])
     else:
         banner = Text(ascii_art, style="bold cyan")
 
@@ -48,15 +75,23 @@ def main():
     console.print(f"[dim]Provider aktif: {', '.join(router.available)}[/dim]\n")
 
     # Mode test sementara: ketik pertanyaan, AI jawab
-    console.print(Panel("Tuliskan perintah (ketik 'exit' untuk keluar)", border_style="cyan"))
+    console.print(Panel("Tuliskan perintah (ketik 'exit' untuk keluar)", border_style=ACCENT))
 
     while True:
-        user_input = console.input("[bold cyan]> [/bold cyan]")
+        user_input = console.input(f"[bold {ACCENT}]❯[/bold {ACCENT}] ")
         if user_input.strip().lower() == "exit":
             break
         try:
-            reply = router.ask(user_input)
-            console.print(Panel(reply, border_style="cyan", title="Delvate"))
+            reply = router.ask(user_input, system=SYSTEM_PROMPT)
+            console.print()
+            console.print(Panel(
+                Markdown(reply),
+                title=f"[bold {ACCENT}]Delvate[/bold {ACCENT}]",
+                title_align="left",
+                border_style=ACCENT,
+                padding=(1, 2),
+            ))
+            console.print()
         except RuntimeError as e:
             console.print(f"[bold red]Error:[/bold red] {e}")
 
