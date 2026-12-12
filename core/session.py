@@ -36,6 +36,11 @@ class Finding:
     poc: str = ""
     found_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
+    # Hasil scan/triase AI dianggap "butuh verifikasi manual" sampai operator
+    # eksplisit konfirmasi lewat /verify. Delvate TIDAK pernah otomatis
+    # menandai sesuatu valid — manusia yang memutuskan.
+    verified: bool | None = None  # None = belum direview, True = valid, False = ditolak (false positive)
+
 
 @dataclass
 class Session:

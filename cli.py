@@ -19,8 +19,11 @@ except ImportError:
     HAS_GRADIENT = False
 
 from core.llm_router import LLMRouter
-from core.session import start_session
+from core.session import start_session, Finding
+from core.nuclei_wrapper import run_nuclei_scan, summarize_finding
 from skills.recon import run_passive_recon
+from skills.vuln_analysis.generic import triage_findings
+from skills.report import save_report
 
 # 1 warna aksen untuk SEMUA elemen struktural markdown (heading, bullet, link).
 # Teks biasa (paragraf) dibiarkan warna default terminal biar kontras & gampang dibaca.
@@ -78,7 +81,12 @@ def main():
     console.print(f"[dim]Provider aktif: {', '.join(router.available)}[/dim]\n")
 
     # Mode test sementara: ketik pertanyaan, AI jawab
-    console.print(Panel("Tuliskan perintah, '/recon' untuk passive recon, atau 'exit' untuk keluar", border_style=ACCENT))
+    console.print(Panel(
+        "Tuliskan perintah, '/recon' (passive recon), '/scan' (active scan), "
+        "'/verify' (review temuan satu-satu), '/report' (generate laporan), "
+        "atau 'exit' untuk keluar",
+        border_style=ACCENT,
+    ))
 
     while True:
         user_input = console.input(f"[bold {ACCENT}]❯[/bold {ACCENT}] ")
@@ -90,6 +98,96 @@ def main():
         if stripped.lower() == "/recon":
             console.print()
             run_passive_recon(session, console)
+            console.print()
+            continue
+
+        if stripped.lower() == "/scan":
+            console.print()
+            if not session.is_active_allowed():
+                console.print(
+                    f"[bold red]Scan aktif ditolak.[/bold red] testing_level sesi ini "
+                    f"'{session.testing_level}', bukan 'active'. "
+                    "Pastikan otorisasi sudah dikonfirmasi sebelum active scanning."
+                )
+                console.print()
+                continue
+
+            try:
+                console.print(f"[dim]Menjalankan nuclei scan ke {session.target}...[/dim]")
+                raw_findings = run_nuclei_scan(session.target)
+                findings = [summarize_finding(f) for f in raw_findings]
+
+                if not findings:
+                    console.print("[yellow]Tidak ada temuan dari nuclei.[/yellow]\n")
+                    continue
+
+                # Simpan tiap temuan ke session.findings (data dari nuclei langsung,
+                # bukan hasil tebakan AI) biar bisa dipakai /report nanti.
+                for f in findings:
+                    session.add_finding(Finding(
+                        title=f.get("name") or f.get("template_id") or "Temuan tanpa nama",
+                        cwe=f.get("cwe"),
+                        cve=f.get("cve"),
+                        severity=f.get("severity"),
+                        cvss_score=f.get("cvss_score"),
+                        endpoint=f.get("matched_at"),
+                        description=f.get("description") or "",
+                    ))
+
+                console.print(f"[green]✓[/green] {len(findings)} temuan ditemukan & disimpan ke sesi. Triase dengan AI...\n")
+                triage_result = triage_findings(findings, router)
+                console.print(Panel(
+                    Markdown(triage_result),
+                    title=f"[bold {ACCENT}]Triase Temuan[/bold {ACCENT}]",
+                    title_align="left",
+                    border_style=ACCENT,
+                    padding=(1, 2),
+                ))
+            except RuntimeError as e:
+                console.print(f"[bold red]Scan error:[/bold red] {e}")
+
+            console.print()
+            continue
+
+        if stripped.lower() == "/verify":
+            console.print()
+            pending = [f for f in session.findings if f.verified is None]
+
+            if not pending:
+                console.print("[dim]Tidak ada temuan yang menunggu verifikasi.[/dim]\n")
+                continue
+
+            console.print(f"[bold]{len(pending)} temuan menunggu verifikasi.[/bold] "
+                          "Review manual diperlukan sebelum masuk laporan.\n")
+
+            for f in pending:
+                detail = f"**{f.title}**\n\n- Severity: {f.severity or 'unknown'}"
+                if f.cwe:
+                    detail += f"\n- CWE: {f.cwe}"
+                if f.endpoint:
+                    detail += f"\n- Endpoint: `{f.endpoint}`"
+                if f.description:
+                    detail += f"\n\n{f.description}"
+
+                console.print(Panel(Markdown(detail), border_style=ACCENT, padding=(1, 2)))
+                answer = console.input("Valid? (y = valid / n = false positive / s = skip untuk nanti): ").strip().lower()
+
+                if answer == "y":
+                    f.verified = True
+                    console.print("[green]✓ Ditandai valid.[/green]\n")
+                elif answer == "n":
+                    f.verified = False
+                    console.print("[yellow]✗ Ditandai false positive (tidak akan masuk laporan).[/yellow]\n")
+                else:
+                    console.print("[dim]Dilewati, bisa direview lagi nanti lewat /verify.[/dim]\n")
+
+            continue
+
+        if stripped.lower() == "/report":
+            console.print()
+            filepath = save_report(session)
+            console.print(f"[green]✓[/green] Laporan tersimpan di: [bold]{filepath}[/bold]")
+            console.print(f"[dim]Total temuan di laporan: {len(session.findings)}[/dim]")
             console.print()
             continue
 
