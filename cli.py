@@ -24,6 +24,7 @@ from core.nuclei_wrapper import run_nuclei_scan, summarize_finding
 from skills.recon import run_passive_recon
 from skills.vuln_analysis.generic import triage_findings
 from skills.report import save_report
+from skills.exploit_assist import build_poc_text
 
 # 1 warna aksen untuk SEMUA elemen struktural markdown (heading, bullet, link).
 # Teks biasa (paragraf) dibiarkan warna default terminal biar kontras & gampang dibaca.
@@ -83,8 +84,8 @@ def main():
     # Mode test sementara: ketik pertanyaan, AI jawab
     console.print(Panel(
         "Tuliskan perintah, '/recon' (passive recon), '/scan' (active scan), "
-        "'/verify' (review temuan satu-satu), '/report' (generate laporan), "
-        "atau 'exit' untuk keluar",
+        "'/verify' (review temuan satu-satu), '/poc' (susun PoC non-destruktif), "
+        "'/report' (generate laporan), atau 'exit' untuk keluar",
         border_style=ACCENT,
     ))
 
@@ -180,6 +181,46 @@ def main():
                     console.print("[yellow]✗ Ditandai false positive (tidak akan masuk laporan).[/yellow]\n")
                 else:
                     console.print("[dim]Dilewati, bisa direview lagi nanti lewat /verify.[/dim]\n")
+
+            continue
+
+        if stripped.lower() == "/poc":
+            console.print()
+            if not session.findings:
+                console.print("[dim]Belum ada temuan di sesi ini.[/dim]\n")
+                continue
+
+            console.print("[bold]Daftar temuan:[/bold]")
+            for i, f in enumerate(session.findings, 1):
+                status = "✓ valid" if f.verified else ("✗ ditolak" if f.verified is False else "belum direview")
+                has_poc = " [dim](sudah ada PoC)[/dim]" if f.poc else ""
+                console.print(f"  {i}. {f.title} — CWE: {f.cwe or '-'} — {status}{has_poc}")
+
+            choice = console.input("\nPilih nomor temuan untuk disusun PoC-nya (atau kosongkan untuk batal): ").strip()
+            if not choice.isdigit() or not (1 <= int(choice) <= len(session.findings)):
+                console.print("[dim]Dibatalkan.[/dim]\n")
+                continue
+
+            finding = session.findings[int(choice) - 1]
+            if not finding.cwe:
+                console.print(f"[yellow]Temuan ini tidak punya CWE tercatat, tidak bisa dicocokkan ke template.[/yellow]\n")
+                continue
+
+            poc_text = build_poc_text(finding.cwe, endpoint=finding.endpoint)
+            console.print(Panel(
+                Markdown(poc_text),
+                title=f"[bold {ACCENT}]PoC Non-Destruktif — {finding.title}[/bold {ACCENT}]",
+                title_align="left",
+                border_style=ACCENT,
+                padding=(1, 2),
+            ))
+
+            save = console.input("Simpan PoC ini ke temuan? (y/n): ").strip().lower()
+            if save == "y":
+                finding.poc = poc_text
+                console.print("[green]✓ PoC tersimpan.[/green]\n")
+            else:
+                console.print("[dim]Tidak disimpan.[/dim]\n")
 
             continue
 

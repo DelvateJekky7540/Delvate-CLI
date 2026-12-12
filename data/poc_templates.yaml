@@ -1,0 +1,75 @@
+# data/poc_templates.yaml
+#
+# Template PoC non-destruktif per CWE. Semua payload di sini dirancang
+# CUMA untuk membuktikan validitas temuan (screenshot/bukti), bukan untuk
+# ekstraksi data, merusak sistem, atau DoS. Tambah entri baru di sini kalau
+# butuh CWE lain — jangan masukkan payload destruktif.
+
+CWE-79: # Cross-Site Scripting (XSS)
+  name: "Cross-Site Scripting"
+  payload: "<script>alert(document.domain)</script>"
+  alt_payload: "<img src=x onerror=alert(document.domain)>"
+  verification: >
+    Masukkan payload ke parameter yang rentan, screenshot popup alert
+    yang menampilkan domain target. Ini sudah cukup membuktikan validitas
+    tanpa perlu steal cookie/session asli.
+  severity_note: "Non-destructive — cukup untuk bukti validitas laporan."
+
+CWE-89: # SQL Injection
+  name: "SQL Injection"
+  payload: "' AND '1'='1"
+  alt_payload: "' AND '1'='2"
+  verification: >
+    Bandingkan response dari kedua payload (true vs false condition).
+    Kalau response beda (error-based) atau konten beda (boolean-based),
+    itu sudah cukup bukti validitas. TIDAK perlu dump data tabel.
+  severity_note: "Error-based/boolean-based verification, bukan data extraction."
+
+CWE-639: # Insecure Direct Object Reference (IDOR)
+  name: "Insecure Direct Object Reference"
+  payload: "Ganti parameter ID di request (misal user_id=123 -> user_id=124)"
+  alt_payload: null
+  verification: >
+    Gunakan 1 akun test kamu sendiri untuk mencoba akses data akun lain
+    (juga milik kamu/test account kedua). Screenshot bahwa data user lain
+    bisa diakses. JANGAN mass-enumerate banyak user id sekaligus.
+  severity_note: "Cukup 1 contoh akun test, bukan enumerasi massal."
+
+CWE-918: # Server-Side Request Forgery (SSRF)
+  name: "Server-Side Request Forgery"
+  payload: "http://169.254.169.254/latest/meta-data/ (cek metadata endpoint cloud)"
+  alt_payload: "http://localhost:80/ atau http://127.0.0.1/"
+  verification: >
+    Kirim parameter URL yang mengarah ke internal/metadata endpoint,
+    screenshot response yang menunjukkan server benar-benar melakukan
+    request ke sana. TIDAK perlu pivot lebih jauh ke internal network.
+  severity_note: "Verifikasi request terjadi, bukan eksploitasi lanjutan ke internal network."
+
+CWE-200: # Information Exposure
+  name: "Information Exposure"
+  payload: "Akses endpoint/file yang ter-expose (misal /.env, /config.php.bak, /.git/)"
+  alt_payload: null
+  verification: >
+    Screenshot isi file/endpoint yang ter-expose. Kalau berisi credential
+    asli, REDACT sebagian besar karakter sebelum dimasukkan ke laporan.
+  severity_note: "Redact credential sensitif sebelum laporan, jangan sertakan utuh."
+
+CWE-352: # Cross-Site Request Forgery (CSRF)
+  name: "Cross-Site Request Forgery"
+  payload: "Buat HTML form auto-submit ke endpoint target tanpa CSRF token"
+  alt_payload: null
+  verification: >
+    Buat halaman HTML test (lokal, bukan di-host publik) berisi form yang
+    auto-submit ke endpoint rentan. Screenshot bahwa aksi berhasil tanpa
+    token CSRF yang valid, pada akun test kamu sendiri.
+  severity_note: "Test di akun sendiri, jangan di akun pihak lain tanpa izin eksplisit."
+
+CWE-22: # Path Traversal
+  name: "Path Traversal"
+  payload: "../../../../etc/passwd"
+  alt_payload: "..%2f..%2f..%2fetc%2fpasswd"
+  verification: >
+    Screenshot bahwa server mengembalikan isi file di luar direktori yang
+    dimaksud. Cukup 1 file non-sensitif (misal /etc/passwd di Linux) sebagai
+    bukti, tidak perlu mengakses file sensitif lain.
+  severity_note: "Satu file bukti saja, jangan eksplorasi direktori lebih jauh dari perlu."
