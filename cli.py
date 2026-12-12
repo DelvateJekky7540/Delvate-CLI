@@ -25,6 +25,15 @@ from skills.recon import run_passive_recon
 from skills.vuln_analysis.generic import triage_findings
 from skills.report import save_report
 from skills.exploit_assist import build_poc_text
+import skills.vuln_analysis.wordpress as vuln_wordpress
+import skills.vuln_analysis.laravel as vuln_laravel
+import skills.vuln_analysis.codeigniter as vuln_codeigniter
+
+STACK_CHECK_MODULES = {
+    "wordpress": vuln_wordpress,
+    "laravel": vuln_laravel,
+    "codeigniter": vuln_codeigniter,
+}
 
 # 1 warna aksen untuk SEMUA elemen struktural markdown (heading, bullet, link).
 # Teks biasa (paragraf) dibiarkan warna default terminal biar kontras & gampang dibaca.
@@ -84,8 +93,9 @@ def main():
     # Mode test sementara: ketik pertanyaan, AI jawab
     console.print(Panel(
         "Tuliskan perintah, '/recon' (passive recon), '/scan' (active scan), "
-        "'/verify' (review temuan satu-satu), '/poc' (susun PoC non-destruktif), "
-        "'/report' (generate laporan), atau 'exit' untuk keluar",
+        "'/stackcheck' (cek spesifik stack), '/verify' (review temuan), "
+        "'/poc' (susun PoC non-destruktif), '/report' (generate laporan), "
+        "atau 'exit' untuk keluar",
         border_style=ACCENT,
     ))
 
@@ -147,6 +157,52 @@ def main():
             except RuntimeError as e:
                 console.print(f"[bold red]Scan error:[/bold red] {e}")
 
+            console.print()
+            continue
+
+        if stripped.lower() == "/stackcheck":
+            console.print()
+            stack = session.stack_detected
+            if not stack or stack == "unknown":
+                console.print(
+                    "[yellow]Stack belum terdeteksi atau tidak didukung.[/yellow] "
+                    "Jalankan '/recon' dulu untuk deteksi stack.\n"
+                )
+                continue
+
+            module = STACK_CHECK_MODULES.get(stack)
+            if not module:
+                console.print(f"[yellow]Belum ada modul cek spesifik untuk stack '{stack}'.[/yellow]\n")
+                continue
+
+            if not session.is_active_allowed():
+                console.print(
+                    f"[bold red]Cek ditolak.[/bold red] testing_level sesi ini "
+                    f"'{session.testing_level}', bukan 'active'. Cek ini melakukan beberapa "
+                    "request ke endpoint spesifik, perlu otorisasi active."
+                )
+                console.print()
+                continue
+
+            console.print(f"[dim]Menjalankan cek spesifik {stack} ke {session.target}...[/dim]")
+            results = module.run_checks(session.target)
+
+            if not results:
+                console.print("[yellow]Tidak ada temuan dari cek spesifik stack ini.[/yellow]\n")
+                continue
+
+            for r in results:
+                session.add_finding(Finding(
+                    title=r["title"],
+                    cwe=r.get("cwe"),
+                    severity=r.get("severity"),
+                    endpoint=r.get("endpoint"),
+                    description=r.get("description", ""),
+                ))
+
+            console.print(f"[green]✓[/green] {len(results)} temuan ditemukan & disimpan ke sesi:\n")
+            for r in results:
+                console.print(f"  - [{r.get('severity', 'unknown').upper()}] {r['title']} (CWE: {r.get('cwe', '-')})")
             console.print()
             continue
 
